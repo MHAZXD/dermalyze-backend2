@@ -11,16 +11,14 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 
 from model_service import predict_image
-from questions import (
-    infer_cause,
-    questions_for_disease,
-)
+from questions import infer_cause, questions_for_disease
 
 
 app = FastAPI(
     title="Dermalyze Backend",
     version="1.0.0",
 )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,10 +52,20 @@ async def predict(
 
         result = predict_image(image_bytes)
 
-        condition = result.get("condition", "")
+        condition = str(
+            result.get("condition", "")
+        ).strip()
 
-        result["questions"] = questions_for_disease(
-            condition,
+        questions = questions_for_disease(condition)
+
+        result["condition"] = condition
+        result["questions"] = questions
+
+        print(
+            f"Predicted condition: {condition}"
+        )
+        print(
+            f"Number of questions: {len(questions)}"
         )
 
         return result
@@ -102,17 +110,25 @@ async def analyze(
 
         result = predict_image(image_bytes)
 
-        condition = result.get("condition", "")
+        condition = str(
+            result.get("condition", "")
+        ).strip()
 
+        questions = questions_for_disease(condition)
+
+        result["condition"] = condition
         result["answers"] = parsed_answers
-
+        result["questions"] = questions
         result["contributing_factor"] = infer_cause(
             condition,
             parsed_answers,
         )
 
-        result["questions"] = questions_for_disease(
-            condition,
+        print(
+            f"Analyzed condition: {condition}"
+        )
+        print(
+            f"Number of questions: {len(questions)}"
         )
 
         return result
