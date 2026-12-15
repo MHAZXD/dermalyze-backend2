@@ -7,6 +7,10 @@ from torch import nn
 from torchvision import models, transforms
 
 
+# تقليل استهلاك CPU وتحسين استقرار Render
+torch.set_num_threads(2)
+
+
 CLASS_NAMES = [
     "Acne",
     "Eczema",
@@ -16,9 +20,11 @@ CLASS_NAMES = [
     "Viral infection",
 ]
 
+
 MODEL_PATH = Path(__file__).with_name(
     "best_skin_model.pth"
 )
+
 
 DEVICE = torch.device(
     "cuda" if torch.cuda.is_available() else "cpu"
@@ -53,6 +59,7 @@ if not MODEL_PATH.exists():
     )
 
 
+# تحميل النموذج مرة واحدة عند تشغيل السيرفر
 model = build_model()
 
 model.load_state_dict(
@@ -84,14 +91,20 @@ def predict_image(image_bytes: bytes) -> dict:
     tensor = transform(image)
     tensor = tensor.unsqueeze(0).to(DEVICE)
 
+    # Test-Time Augmentation:
+    # التنبؤ بالصورة الأصلية والصورة المقلوبة أفقيًا
     flipped_tensor = torch.flip(
         tensor,
         dims=[3],
     )
 
-    with torch.no_grad():
+    # inference_mode أسرع وأخف من no_grad أثناء التنبؤ
+    with torch.inference_mode():
         original_output = model(tensor)
-        flipped_output = model(flipped_tensor)
+
+        flipped_output = model(
+            flipped_tensor
+        )
 
         original_probs = torch.softmax(
             original_output,
@@ -103,6 +116,7 @@ def predict_image(image_bytes: bytes) -> dict:
             dim=1,
         )
 
+        # حساب متوسط احتمالات الصورتين
         final_probs = (
             original_probs + flipped_probs
         ) / 2
